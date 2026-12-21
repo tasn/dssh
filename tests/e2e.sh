@@ -80,6 +80,26 @@ check "reconnects when network returns" "wait_for 'grep -q \"switching to .*(Som
 type_line a 'clear; echo alive-after-outage'
 check "session usable after outage" "wait_for 'screen_of a | grep -q \"^alive-after-outage\"' 3"
 
+# 3b. Space while disconnected retries at once: it skips the backoff, and replaces
+# an attempt that hangs.
+: >"$DSSH_LOG"
+touch "$W/fail"
+kill -9 -"$(relay_pid dssh-main)"
+wait_for '[ $(grep -c "exited with 255" $DSSH_LOG) -ge 5 ]' 8
+O send-keys -t a Space
+check "space skips the backoff" "wait_for 'grep -A1 \"manual retry\" $DSSH_LOG | grep -q \"spawn conn\"' 1"
+touch "$W/hang"
+rm -f "$W/fail"
+: >"$FAKE_SSH_LOG"
+wait_for 'grep -q prepare $FAKE_SSH_LOG' 4
+sleep 1.5
+rm -f "$W/hang"
+: >"$DSSH_LOG"
+O send-keys -t a Space
+check "space replaces a hung attempt" "wait_for 'grep -q \"^.* attached\$\" $DSSH_LOG' 3"
+type_line a 'clear; echo alive-after-space'
+check "session usable after space" "wait_for 'screen_of a | grep -q \"^alive-after-space\"' 3"
+
 # 4. SIGUSR1 forces a reconnect, even while the link is visibly alive.
 type_line a 'while :; do echo tick; sleep 0.1; done'
 sleep 0.5

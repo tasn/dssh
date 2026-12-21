@@ -44,7 +44,7 @@ the return (enter) key, then `~`, then `.` (`<return>~.`). This will make dssh
 reconnect immediately. `kill -USR1` on dssh also forces a reconnect.
 
 While there is no connection, a status line shows on the bottom row and
-dssh keeps retrying. Ctrl-C quits. Whenever dssh exits (you detach, it
+dssh keeps retrying. Space retries immediately, Ctrl-C quits. Whenever dssh exits (you detach, it
 gives up, or the login fails, e.g. a security key that isn't there after
 wake), the session stays on the server and dssh prints how to get back:
 

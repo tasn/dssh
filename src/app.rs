@@ -12,6 +12,9 @@ use tokio::signal::unix::{signal, SignalKind};
 use tokio::sync::mpsc;
 
 const MAX_ATTEMPTS_WHILE_ALIVE: u32 = 6;
+/// A manual retry leaves younger attempts alone, so repeated presses can't keep
+/// killing one that is about to connect.
+const MIN_ATTEMPT_AGE: Duration = Duration::from_secs(1);
 /// Exit code of `sh FILE` when FILE is missing.
 const EXIT_NOT_FOUND: i32 = 127;
 /// Helper: a new invocation's random ID is already in use on the server.
@@ -45,6 +48,7 @@ enum Phase {
 
 struct Conn {
     id: u64,
+    started: Instant,
     pty: PtyChild,
     phase: Phase,
     buf: Vec<u8>,
@@ -231,7 +235,7 @@ impl App {
         crate::log(&format!("spawn conn {id} fg={foreground} bootstrap={bootstrap}"));
         let pty = pty::spawn(&self.ssh, &argv, &self.ws, id, self.pty_tx.clone())
             .map_err(|e| format!("cannot run {}: {e}", self.ssh))?;
-        Ok(Conn { id, pty, phase: Phase::Preparing, buf: Vec::new(), nonce, foreground, shown: 0 })
+        Ok(Conn { id, started: Instant::now(), pty, phase: Phase::Preparing, buf: Vec::new(), nonce, foreground, shown: 0 })
     }
 
     // ---- suspicion / candidates --------------------------------------------
@@ -269,6 +273,23 @@ impl App {
             }
             _ => self.suspect(Reason::Manual),
         }
+    }
+
+    /// Space while disconnected: skip the backoff, and replace an attempt that has
+    /// had no answer from the server (it may be stuck until its connect timeout).
+    fn retry_now(&mut self) {
+        if let Some(c) = &mut self.candidate {
+            if !c.buf.is_empty() || c.started.elapsed() < MIN_ATTEMPT_AGE {
+                return;
+            }
+            c.pty.kill();
+            self.candidate = None;
+        }
+        let Some(s) = &mut self.suspicion else { return };
+        crate::log("manual retry");
+        s.attempts = 0;
+        s.next_attempt = Some(Instant::now());
+        self.maybe_attempt();
     }
 
     fn maybe_attempt(&mut self) {
@@ -644,6 +665,8 @@ impl App {
                         self.last_error = format!("cannot reconnect to {}", self.args.host);
                     }
                     let _ = self.tx.send(Ev::Quit(-1));
+                } else if data.contains(&b' ') && self.attached_once {
+                    self.retry_now();
                 }
             }
         }
@@ -679,7 +702,7 @@ impl App {
         if !self.last_error.is_empty() {
             msg.push_str(&format!(" ({})", self.last_error));
         }
-        msg.push_str("  Ctrl-C to quit ");
+        msg.push_str("  Space to retry now, Ctrl-C to quit ");
         let cols = self.ws.ws_col.max(1) as usize;
         let mut line: String = msg.chars().take(cols).collect();
         let pad = cols.saturating_sub(line.chars().count());

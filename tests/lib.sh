@@ -10,7 +10,7 @@ chmod 700 "$W/screen" "$W/run"
 # Every multiplexer's sockets in the workdir: the user's own sessions stay untouched.
 export HOME="$W/home" TMUX_TMPDIR="$W/tmux" SCREENDIR="$W/screen" XDG_RUNTIME_DIR="$W/run" SHELL=/bin/sh
 export DSSH_SSH="$ROOT/tests/fake-ssh" DSSH_LOG="$W/dssh.log" FAKE_SSH_LOG="$W/ssh.log"
-export FAKE_AGENT_DIR="$W/agents" FAKE_SSH_FAIL_FILE="$W/fail" FAKE_SSH_DENY_BATCH_FILE="$W/deny"
+export FAKE_AGENT_DIR="$W/agents" FAKE_SSH_FAIL_FILE="$W/fail" FAKE_SSH_DENY_BATCH_FILE="$W/deny" FAKE_SSH_HANG_FILE="$W/hang"
 unset TMUX TMUX_PANE
 C=$HOME/.cache/dssh
 O() { tmux -L outer -f /dev/null "$@"; }

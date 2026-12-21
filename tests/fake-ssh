@@ -6,6 +6,8 @@ log=${FAKE_SSH_LOG:-/dev/null}
 # printf, not echo: dash's echo would turn the "\n" in the bootstrap into a newline.
 printf '%s\n' "fake-ssh $*" >>"$log"
 [ -n "${FAKE_SSH_FAIL_FILE:-}" ] && [ -f "$FAKE_SSH_FAIL_FILE" ] && { echo "ssh: connect to host x: Network is unreachable" >&2; exit 255; }
+# FAKE_SSH_HANG_FILE: if it exists, connecting hangs, like a network dropping packets.
+[ -n "${FAKE_SSH_HANG_FILE:-}" ] && [ -f "$FAKE_SSH_HANG_FILE" ] && exec sleep 30
 # FAKE_SSH_DENY_BATCH_FILE: if it exists, BatchMode connections fail auth and
 # interactive ones ask for a password (any non-empty answer works).
 case " $* " in *" BatchMode=yes "*) batch=1 ;; *) batch=0 ;; esac
